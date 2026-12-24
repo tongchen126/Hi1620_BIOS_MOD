@@ -14,7 +14,7 @@
 
 - **P1 镜像**：`stages/P1/hi1620_P1.bin`（SHA-256 `b8f57dd67474e9d3d07e94c830379befd955e6c3bcb78578908bac6b3498a4d7`）
 - 已完成：CppcInitDxe `EfiLoaderData→EfiACPIMemoryNVS`；AcpiPptt PPTT 合规修复（rev2、唯一 Processor ID、去 `IS_THREAD`、L3 32MiB 几何、零长度 MADT 不安装部分表）；IORT2 6 个 `id_count` 修正；SSDT4 隐藏假 UART + `PNP0C02` 保留 6 个 ECAM 区间（nested FV 扩到 `0xa5c680`，解压 `0xa5c700`）。
-- 独立验证：`stages/P1/verify/verify_p1_bin.md`（9 项 PASS）、`verify_p1_runtime.md`（PASS，静态/模拟）。未做 P1 硬件启动测试。
+- 独立验证：`stages/P1/verify/verify_p1_bin.md`（9 项 PASS）、`verify_p1_runtime.md`（PASS，静态/模拟）。P1 修复包含在最终 P2 镜像中，随 P2 在 Windows 10 上板运行正常（P1 独立镜像未单独上板）。
 
 | 编号 | 问题 | 修复内容 | 主要风险/目标 |
 |---|---|---|---|
@@ -32,7 +32,7 @@
 - **P2 最终镜像**：`stages/P2/hi1620_P2.bin`（SHA-256 `9f493a350fae96ebd04a3232071daab3f0cb85beddb1989f4ea7a80f2277479c`）
 - 实际修复：**FACS HardwareSignature 保留** —— AcpiPlatform 打 28 字节补丁（`bl 0x7c8 → bl 0x2a38` + 24 字节 stub），仅对 `FACS` 签名跳过通用校验和；Unicorn 仿真确认 HardwareSignature 保持 `0xa152`，其他表仍计算有效校验和。
 - **GTDT 修复已试验后回退**：独立 verify 发现上游 Hi1620/D06 `Gtdt.aslc` 与 D06 提交明确 Hi1620 定时器使用 active-low+always-on（0x6）、看门狗为 edge-triggered（0x1）；改成 0x4/0x0 有看门狗回归风险。最终镜像 GTDT 与原厂/P1 逐字节相同。原 `SEVERITY.md` 中 GTDT 项应视为未证实推测/非 bug。
-- 独立验证：`stages/P2/verify/verify_p2_final.md`（5/5 PASS）、`FACS_FIX.md`、`verify_p2_runtime.md`（FACS PASS；GTDT FAIL 作为回退依据）。未做 P2 硬件启动测试。
+- 独立验证：`stages/P2/verify/verify_p2_final.md`（5/5 PASS）、`FACS_FIX.md`、`verify_p2_runtime.md`（FACS PASS；GTDT FAIL 作为回退依据）。**最终 P2 镜像已由用户上板实测 Windows 10 ARM64 可正常启动**；Linux/Windows 11 等其余测试项待复测。
 
 ## P3（最终审计/无新增 BIOS 修改）
 

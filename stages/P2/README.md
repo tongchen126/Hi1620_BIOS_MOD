@@ -37,6 +37,12 @@
 - 因此 **GTDT 修改已完全回退**，最终 `hi1620_P2.bin` 的 GTDT 与 P1/原镜像厂商表逐字节相同（flags `0x6/0x6/0x6/0x6`、watchdog `0x1`、静态 byte9 原值），不作为 bug 修复。
 - 结论：原 `REPORT.md §3.10` 的“GTDT flags 偏差”属于**未证实的规范推测**，结合厂商源码应视为平台预期行为，后续不再修改（避免无硬件证明的回归）。
 
+## 硬件实测更新（用户验证）
+
+- **最终 `hi1620_P2.bin` 已上板实测：Windows 10 ARM64 可正常启动**（2026-12-24 用户确认）。
+- P0 也已在更早阶段上板验证 Windows 10 可启动；P2 为累积镜像，包含 P1/P2 全部修复。
+- Linux ≥6.13（MPAM 未绕过）、DDRC 模块、Windows 11 23H2/24H2+ 等测试项仍待实机复测（见 `README.md` 测试清单）。
+
 ## 验证结论（全部 PASS）
 
 - 独立 verify `verify/verify_p2_final.md`：最终 P2（FACS-only）5/5 项 PASS：

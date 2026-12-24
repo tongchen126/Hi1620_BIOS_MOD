@@ -1,8 +1,6 @@
 # Hi1620 / Kunpeng 920 D920S10 BIOS 分析与分阶段修复
 
 > 对象：Huawei Kunpeng 920 / Hi1620 桌面主板 **D920S10**，BIOS `T100_2.0.0_B009`（2019-09-05，16 MiB）。  
-> 内容：从原始 BIOS dump 出发的静态逆向分析、分阶段修复（P0 → P1 → P2）、独立验证记录与复现脚本。  
-> 状态：**P0 已上板验证 Windows 10 ARM64 可正常启动**；P1/P2 已完成静态/仿真验证，尚未上板复测（见各阶段 README 与 `stages/P2/FINAL_AUDIT.md`）。
 
 > ⚠️ **重要声明**
 > - 刷写 SPI flash 有变砖/数据丢失风险；请先完整备份原镜像并确认读回校验。风险由使用者自行承担。
@@ -17,8 +15,8 @@
 | 阶段 | 修复内容 | 最终镜像 SHA-256（自行重建） | 验证状态 |
 |---|---|---|---|
 | **P0** | ① TF-A BL31 初始化 `MPAM3_EL3=0x8000000000000000`（Linux ≥6.13 MPAM 早期陷阱）；② 删除畸形 `PCCT`（Windows 10 `MEMORY_MANAGEMENT`）；③ SSDT3 给 `RTC0` 增加 `_HID="DIXY0001"`（Windows `ACPI_BIOS_ERROR` 0xA5/0x0D）；④ SSDT3 隐藏 `DDR0..DDR3`（Linux `hisi_ddrc_pmu` 离线 DDRC 探测挂死） | `72ec6a2c9e44d43f18d60fdbc89345da5f57a1b2a84b76bf726745d30b497818` | 独立验证 PASS；**Windows 10 上板实测可进系统** |
-| **P1** | ① `AcpiPptt` 生成的 PPTT 合规修复（rev2、唯一 processor ID、去 `IS_THREAD`、L3 32 MiB 几何自洽、零长度 MADT 不安装部分表）；② `CppcInitDxe` 将 `0x44000000` 64 KiB 共享内存改为 `EfiACPIMemoryNVS`；③ IORT2 RC 6 个 `id_count` 差一修正；④ SSDT4 隐藏假 `UART`（PNP0501）并用 `PNP0C02` 保留 6 个根桥 ECAM 区间 | `b8f57dd67474e9d3d07e94c830379befd955e6c3bcb78578908bac6b3498a4d7` | 独立二进制+运行时行为验证 PASS（静态/仿真） |
-| **P2（最终）** | 保护 FACS `HardwareSignature`（`AcpiPlatform` 补丁只对 `FACS` 跳过通用校验和，保持 `0xa152`，原会被改坏成 `0x4f52`） | **`9f493a350fae96ebd04a3232071daab3f0cb85beddb1989f4ea7a80f2277479c`** | 独立验证 PASS（5/5）+ 最终审计 PASS（静态/仿真） |
+| **P1** | ① `AcpiPptt` 生成的 PPTT 合规修复（rev2、唯一 processor ID、去 `IS_THREAD`、L3 32 MiB 几何自洽、零长度 MADT 不安装部分表）；② `CppcInitDxe` 将 `0x44000000` 64 KiB 共享内存改为 `EfiACPIMemoryNVS`；③ IORT2 RC 6 个 `id_count` 差一修正；④ SSDT4 隐藏假 `UART`（PNP0501）并用 `PNP0C02` 保留 6 个根桥 ECAM 区间 | `b8f57dd67474e9d3d07e94c830379befd955e6c3bcb78578908bac6b3498a4d7` | 独立二进制+运行时行为验证 PASS（静态/仿真）；随最终 P2 镜像上板运行正常 |
+| **P2（最终）** | 保护 FACS `HardwareSignature`（`AcpiPlatform` 补丁只对 `FACS` 跳过通用校验和，保持 `0xa152`，原会被改坏成 `0x4f52`） | **`9f493a350fae96ebd04a3232071daab3f0cb85beddb1989f4ea7a80f2277479c`** | 独立验证 PASS（5/5）+ 最终审计 PASS；**Windows 10 ARM64 上板实测可正常启动**（用户验证） |
 
 > 注：P2 曾尝试修改 GTDT flags（`0x6/0x1 → 0x4/0x0`），但独立验证发现上游 Hi1620/D06 `Gtdt.aslc` 及提交说明表明原厂值是有意配置（定时器 active-low+always-on、看门狗 **edge-triggered**），修改存在看门狗回归风险，**已完整回退**。最终 P2 的 GTDT 与原厂逐字节一致。
 
@@ -99,14 +97,14 @@ python3 stages/P2/patches/apply_facs_fix.py --input p1.bin --output p2.bin
 ### 已完成的验证
 
 - **P0**：独立二进制/指令级验证 + Windows 10 ARM64 上板实测（可正常启动进入系统）。
-- **P1**：独立验证外层/嵌套 FV、FFS/FV/LZMA 校验、112 文件差异范围、PPTT 8/16 核模拟、IORT2 `id_count`/区间、SSDT4 UART/ECAM 语义与 Linux `acpi_resource_consumer` 匹配、CppcInitDxe 参数/EDK2 GCD 合法性；**尚未上板**。
-- **P2**：独立确认 FACS stub 分支/重定位/CFG 安全、Unicorn 仿真 FACS 最终字节保持 `52 a1 00 00`（`0xa152`）而非 P1 的 `52 4f 00 00`（`0x4f52`）；GTDT 已回退原厂；**尚未上板**。
+- **P1**：独立验证外层/嵌套 FV、FFS/FV/LZMA 校验、112 文件差异范围、PPTT 8/16 核模拟、IORT2 `id_count`/区间、SSDT4 UART/ECAM 语义与 Linux `acpi_resource_consumer` 匹配、CppcInitDxe 参数/EDK2 GCD 合法性；包含在最终 P2 镜像中，随 P2 在 Windows 10 上板运行正常（P1 独立镜像未单独上板）。
+- **P2**：独立确认 FACS stub 分支/重定位/CFG 安全、Unicorn 仿真 FACS 最终字节保持 `52 a1 00 00`（`0xa152`）而非 P1 的 `52 4f 00 00`（`0x4f52`）；GTDT 已回退原厂；**用户已上板实测 Windows 10 ARM64 可正常启动**。
 - 最终审计：`stages/P2/FINAL_AUDIT.md`（未发现遗漏的启动级/高危可修 BIOS bug）。
 
 ### 上板测试清单（推荐）
 
 1. 备份原 SPI flash，确认原镜像 SHA-256；刷入 `p2.bin`，读回校验 `9f493a35…77479c`。
-2. **Windows 10 ARM64**：能进入系统；无 `MEMORY_MANAGEMENT`/`ACPI_BIOS_ERROR`；设备管理器无异常 PNP0501/COM 设备；无新增 ACPI 资源冲突。
+2. **Windows 10 ARM64**：**P2 已上板实测可正常启动进入系统**；回归确认无 `MEMORY_MANAGEMENT`/`ACPI_BIOS_ERROR`、无异常 PNP0501/COM 设备、无新增 ACPI 资源冲突。
 3. **Linux ≥6.13**（**不要**带 `arm64.nompam` 或旧 3 个 MPAM 内核补丁，才能验证 P0-1）：8 核启动到用户态，无 EL3 trap/panic；`CONFIG_HISI_PMU` 或完整系统 `modprobe hisi_uncore_ddrc_pmu` 无离线 DDRC 挂死；`dmesg` 无 `ECAM area ... not reserved`、无 `IORT ... conflicting mapping for input ID 0x7c00`、无 PNP0501 探测；`0x44000000-0x4400ffff` 为 ACPI NVS 保留；PPTT rev2、唯一 processor ID、无 `IS_THREAD`、L3 32 MiB。
 4. **Windows 11**：23H2 预期可直接启动（待实测）；24H2/25H2/26H2 需 `undefshim`（见上）并关闭 VBS/HVCI/Hyper-V。
 5. 可选 S4/休眠：检查 FACS `HardwareSignature=0xa152`。

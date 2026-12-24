@@ -80,7 +80,7 @@
   - PPTT 8/16 CPU 模拟、缓存/层级/ID/IS_THREAD 通过；ECAM `PNP0C02` 可被 Linux `acpi_resource_consumer` 匹配；IORT2 模拟无冲突；
   - EDK2 解码新 LZMA 流成功，FV 扩容后所有长度/块映射一致；
   - P0 修复（PCCT 删除、SSDT3、文件2、BL31 MPAM）保持有效。
-- 注意：**未做真实硬件启动/OS 运行时测试**；Windows 10 在 P1 上是否继续正常启动需上板确认。
+- 注意：P1 独立镜像未单独上板；但最终 P2 累积镜像（包含 P1 修复）已由用户上板实测 **Windows 10 ARM64 可正常启动**。
 
 ## Windows 11 卡 logo 的结论（与 P1 的关系）
 
