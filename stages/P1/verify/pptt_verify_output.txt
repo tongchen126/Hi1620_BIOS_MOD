@@ -1,0 +1,133 @@
+== hashes / files ==
+input  /tmp/opencode/hi1620/fix_work/p1/p0_input.bin: 16777216 bytes sha256=72ec6a2c9e44d43f18d60fdbc89345da5f57a1b2a84b76bf726745d30b497818
+output /tmp/opencode/hi1620/fix_work/p1/pptt/p1_pptt.bin: 16777216 bytes sha256=1e47be4bcacd3109d6ac42a1eb61a5b6e83b86ab33cd19b09e6985ccbc01f330
+
+== decode layers ==
+input  outer FFS off=0x95eb38 size=0x18d98a hdr_cksum=0x47; section size=0x18d972; LZMA payload=0x18d95a; end=0xaec4c2
+output outer FFS off=0x95eb38 size=0x18d786 hdr_cksum=0x4d; section size=0x18d76e; LZMA payload=0x18d756; end=0xaec2be
+output outer tail 0xFF 0xaec2be..0xb80000 (0x93d42 bytes) all_ff=True
+decompressed len both = 0xa5c5c0; prefix identical=True; nested FV len=0xa5c540; nested files=112
+
+== outer image diff vs input ==
+total changed bytes in 16MiB image: 1069075 in 4159 contiguous ranges
+changed bytes outside target outer FFS [0x95eb38,0xb80000): 0
+  outer FFS hdr checksum @ 0x95eb48: 47 -> 4d
+  outer FFS size bytes @ 0x95eb4c: 8ad9 -> 86d7
+  outer section size bytes @ 0x95eb50: 72d9 -> 6ed7
+  old payload region 0x95eb68..0xaec4c2; new payload region 0x95eb68..0xaec2be
+
+== decompressed byte diff (must be only AcpiPptt PE patches) ==
+decompressed changed bytes: 16 in 8 ranges
+  template_revision      PE+0x6750 nested 0x4ce6a0 redec 0x4ce720 bytes 01 -> 02 (changed offsets [0])
+  helper_clear_id_valid  PE+0x68c nested 0x4c85dc redec 0x4c865c bytes 00001f32 -> 1f2003d5 (changed offsets [0, 1, 2, 3])
+  helper_zero_acpi_id    PE+0x6b0 nested 0x4c8600 redec 0x4c8680 bytes 830e00b9 -> 9f0e00b9 (changed offsets [0])
+  l3_sets                PE+0x938 nested 0x4c8888 redec 0x4c8908 bytes 00008152 -> 00008852 (changed offsets [2])
+  l3_assoc               PE+0x940 nested 0x4c8890 redec 0x4c8910 bytes e0018052 -> 00028052 (changed offsets [0, 1])
+  leaf_flags             PE+0xe28 nested 0x4c8d78 redec 0x4c8df8 bytes 000c1f32 -> 40038052 (changed offsets [0, 1, 2, 3])
+  madt_zero_len_abort    PE+0xa28 nested 0x4c8978 redec 0x4c89f8 bytes 12040094 -> 24010014 (changed offsets [0, 1, 3])
+
+== nested FFS/FV diff ==
+nested FFS files with any byte change: 1 -> [(57, '0x4c7ef8', '0x706e', '65766562-49e7-11e8-817f-286ed489ee9b')]
+  AcpiPptt FFS size/header unchanged: 0x706e, hdr_cksum=0xd4; sections: [('0x18', '0x3a', '0x13'), ('0x54', '0x7004', '0x10'), ('0x7058', '0x16', '0x15')]
+  AcpiPptt FFS changed bytes: 16 (exactly PE patch bytes at file+0x58+PE offset)
+  nested FV header identical=True; trailing FF identical=True
+
+== disassembly: original -> patched (Capstone AArch64) ==
+  template_revision      data @PE+0x6750: 0x01 -> 0x02 (PPTT header revision)
+  helper_clear_id_valid  @PE+0x68c: 00001f32 `orr w0, w0, #2` -> 1f2003d5 `nop `
+  helper_zero_acpi_id    @PE+0x6b0: 830e00b9 `str w3, [x20, #0xc]` -> 9f0e00b9 `str wzr, [x20, #0xc]`
+  l3_sets                @PE+0x938: 00008152 `mov w0, #0x800` -> 00008852 `mov w0, #0x4000`
+  l3_assoc               @PE+0x940: e0018052 `mov w0, #0xf` -> 00028052 `mov w0, #0x10`
+  leaf_flags             @PE+0xe28: 000c1f32 `orr w0, w0, #0x1e` -> 40038052 `mov w0, #0x1a`
+  madt_zero_len_abort    @PE+0xa28: 12040094 `bl #0x1a70` -> 24010014 `b #0xeb8`
+  PE checksum field remains 0; .reloc section byte-identical; patch sites not relocated
+
+== P0 regression checks (input and output) ==
+ACPI file1: 10 sections sigs=['FACS', 'FACP', 'GTDT', 'MCFG', 'SPCR', 'APIC', 'DSDT', 'IORT', 'IORT', 'SSDT'] size=0xad76 hdr_cksum=0x6d; SSDT3 len=0xd6 sha256=4573538911eb2deb1937201f147ea56beed378ca89f2e6ff7c47476b443b43fb
+  SSDT3 payload equals fix_ssdt.aml (/tmp/opencode/hi1620/fix_work/fix_ssdt.aml)
+ACPI file2: 2 sections sigs=['SSDT', 'SSDT'] size=0x1cbd6 hdr_cksum=0xd5; PCCT bytes in file2: False
+  file1/file2 raw bytes and SSDT3 payload identical between input and output
+
+== original source comparison (BL31 MPAM P0-1 intact) ==
+output vs original source in 0xba0000..0x1000000: 32 changed bytes in 3 ranges
+  0xba314c..0xba3150 len=4: 000080d2 -> 543b0094
+  0xba32e4..0xba32e8 len=4: 000080d2 -> ee3a0094
+  0xbb1e9c..0xbb1eb4 len=24: 68616e646c656420496e7465727275707420457863657074 -> 000090d2003c50d300a51ed5df3f03d5000080d2c0035fd6
+  output 0xba0000.. identical to p0_input; BL31 diff vs original = the 32-byte MPAM fix
+
+== PPTT builder simulation ==
+synthetic CCSIDR (offline no hardware registers): L1I=0x601fe01a, L1D=0x701fe01a, L2=0x707fe03a, L3=0x00000000
+old builder / 8 CPUs: len=0x492 (dmesg observed runtime PPTT length was 0x492)
+  old defects: rev=1, ID_VALID nodes=16 for 8 CPUs ids=[0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7], leaf-with-IS_THREAD=8, L3(size,sets,assoc,line)=(33554432, 2048, 15, 128) product=0x3c0000 vs declared 0x2000000
+
+patched builder / 8 CPUs: len=0x492
+[new8] PPTT len=0x492 rev=2 checksum_sum=0 structs=46 procs=20 caches=25 id=1
+  nodes: package=1 cluster=1 core=2 helper=8 leaf=8
+  cache templates: L1I size=0x10000 sets=256 assoc=4 line=64 attr=0x04
+                   L1D size=0x10000 sets=256 assoc=4 line=64 attr=0x02
+                   L2  size=0x80000 sets=1024 assoc=8 line=64 attr=0x0a
+                   L3  size=0x2000000 sets=16384 assoc=16 line=128 attr=0x0a
+  ID_VALID nodes=8 unique UIDs=0..7 all flags=0x1a, IS_THREAD=0; non-ID_VALID nodes IDs all zero
+  leaf chains (UID: leaf -> helper -> core -> cluster -> root; caches L1I/L1D/L2/L3):
+    CPU  0: leaf 0x106 -> helper 0x09e -> core 0x08a -> cluster 0x05a -> root 0x024; caches 0x0be/0x0d6/0x0ee/0x072
+    CPU  1: leaf 0x182 -> helper 0x11a -> core 0x08a -> cluster 0x05a -> root 0x024; caches 0x13a/0x152/0x16a/0x072
+    CPU  2: leaf 0x1fe -> helper 0x196 -> core 0x08a -> cluster 0x05a -> root 0x024; caches 0x1b6/0x1ce/0x1e6/0x072
+    CPU  3: leaf 0x27a -> helper 0x212 -> core 0x08a -> cluster 0x05a -> root 0x024; caches 0x232/0x24a/0x262/0x072
+    CPU  4: leaf 0x30a -> helper 0x2a2 -> core 0x28e -> cluster 0x05a -> root 0x024; caches 0x2c2/0x2da/0x2f2/0x072
+    CPU  5: leaf 0x386 -> helper 0x31e -> core 0x28e -> cluster 0x05a -> root 0x024; caches 0x33e/0x356/0x36e/0x072
+    CPU  6: leaf 0x402 -> helper 0x39a -> core 0x28e -> cluster 0x05a -> root 0x024; caches 0x3ba/0x3d2/0x3ea/0x072
+    CPU  7: leaf 0x47e -> helper 0x416 -> core 0x28e -> cluster 0x05a -> root 0x024; caches 0x436/0x44e/0x466/0x072
+  structure layout summary (type:offset+len count):
+    package node     type=0 count= 1 len=[24] offsets=0x024..0x024
+    cluster node     type=0 count= 1 len=[24] offsets=0x05a..0x05a
+    core node        type=0 count= 2 len=[20] offsets=0x08a..0x28e
+    helper node      type=0 count= 8 len=[32] offsets=0x09e..0x416
+    leaf node        type=0 count= 8 len=[20] offsets=0x106..0x47e
+    ID struct        type=2 count= 1 len=[30] offsets=0x03c..0x03c
+    cache L1I        type=1 count= 8 len=[24] offsets=0x0be..0x436
+    cache L1D        type=1 count= 8 len=[24] offsets=0x0d6..0x44e
+    cache L2         type=1 count= 8 len=[24] offsets=0x0ee..0x466
+    cache L3         type=1 count= 1 len=[24] offsets=0x072..0x072
+  total accounted bytes = header 0x24 + sum(struct lens) = 0x492 == table len 0x492
+
+patched builder / 16 CPUs: len=0x89a
+[new16] PPTT len=0x89a rev=2 checksum_sum=0 structs=88 procs=38 caches=49 id=1
+  nodes: package=1 cluster=1 core=4 helper=16 leaf=16
+  cache templates: L1I size=0x10000 sets=256 assoc=4 line=64 attr=0x04
+                   L1D size=0x10000 sets=256 assoc=4 line=64 attr=0x02
+                   L2  size=0x80000 sets=1024 assoc=8 line=64 attr=0x0a
+                   L3  size=0x2000000 sets=16384 assoc=16 line=128 attr=0x0a
+  ID_VALID nodes=16 unique UIDs=0..15 all flags=0x1a, IS_THREAD=0; non-ID_VALID nodes IDs all zero
+  leaf chains (UID: leaf -> helper -> core -> cluster -> root; caches L1I/L1D/L2/L3):
+    CPU  0: leaf 0x106 -> helper 0x09e -> core 0x08a -> cluster 0x05a -> root 0x024; caches 0x0be/0x0d6/0x0ee/0x072
+    CPU  1: leaf 0x182 -> helper 0x11a -> core 0x08a -> cluster 0x05a -> root 0x024; caches 0x13a/0x152/0x16a/0x072
+    CPU  2: leaf 0x1fe -> helper 0x196 -> core 0x08a -> cluster 0x05a -> root 0x024; caches 0x1b6/0x1ce/0x1e6/0x072
+    CPU  3: leaf 0x27a -> helper 0x212 -> core 0x08a -> cluster 0x05a -> root 0x024; caches 0x232/0x24a/0x262/0x072
+    CPU  4: leaf 0x30a -> helper 0x2a2 -> core 0x28e -> cluster 0x05a -> root 0x024; caches 0x2c2/0x2da/0x2f2/0x072
+    CPU  5: leaf 0x386 -> helper 0x31e -> core 0x28e -> cluster 0x05a -> root 0x024; caches 0x33e/0x356/0x36e/0x072
+    CPU  6: leaf 0x402 -> helper 0x39a -> core 0x28e -> cluster 0x05a -> root 0x024; caches 0x3ba/0x3d2/0x3ea/0x072
+    CPU  7: leaf 0x47e -> helper 0x416 -> core 0x28e -> cluster 0x05a -> root 0x024; caches 0x436/0x44e/0x466/0x072
+    CPU  8: leaf 0x50e -> helper 0x4a6 -> core 0x492 -> cluster 0x05a -> root 0x024; caches 0x4c6/0x4de/0x4f6/0x072
+    CPU  9: leaf 0x58a -> helper 0x522 -> core 0x492 -> cluster 0x05a -> root 0x024; caches 0x542/0x55a/0x572/0x072
+    CPU 10: leaf 0x606 -> helper 0x59e -> core 0x492 -> cluster 0x05a -> root 0x024; caches 0x5be/0x5d6/0x5ee/0x072
+    CPU 11: leaf 0x682 -> helper 0x61a -> core 0x492 -> cluster 0x05a -> root 0x024; caches 0x63a/0x652/0x66a/0x072
+    CPU 12: leaf 0x712 -> helper 0x6aa -> core 0x696 -> cluster 0x05a -> root 0x024; caches 0x6ca/0x6e2/0x6fa/0x072
+    CPU 13: leaf 0x78e -> helper 0x726 -> core 0x696 -> cluster 0x05a -> root 0x024; caches 0x746/0x75e/0x776/0x072
+    CPU 14: leaf 0x80a -> helper 0x7a2 -> core 0x696 -> cluster 0x05a -> root 0x024; caches 0x7c2/0x7da/0x7f2/0x072
+    CPU 15: leaf 0x886 -> helper 0x81e -> core 0x696 -> cluster 0x05a -> root 0x024; caches 0x83e/0x856/0x86e/0x072
+  structure layout summary (type:offset+len count):
+    package node     type=0 count= 1 len=[24] offsets=0x024..0x024
+    cluster node     type=0 count= 1 len=[24] offsets=0x05a..0x05a
+    core node        type=0 count= 4 len=[20] offsets=0x08a..0x696
+    helper node      type=0 count=16 len=[32] offsets=0x09e..0x81e
+    leaf node        type=0 count=16 len=[20] offsets=0x106..0x886
+    ID struct        type=2 count= 1 len=[30] offsets=0x03c..0x03c
+    cache L1I        type=1 count=16 len=[24] offsets=0x0be..0x83e
+    cache L1D        type=1 count=16 len=[24] offsets=0x0d6..0x856
+    cache L2         type=1 count=16 len=[24] offsets=0x0ee..0x86e
+    cache L3         type=1 count= 1 len=[24] offsets=0x072..0x072
+  total accounted bytes = header 0x24 + sum(struct lens) = 0x89a == table len 0x89a
+
+zero-length MADT entry after 4 GICCs: patched -> no table installed (abort); old -> partial table len=0x28e installed
+
+ALL INDEPENDENT VERIFICATION CHECKS PASSED

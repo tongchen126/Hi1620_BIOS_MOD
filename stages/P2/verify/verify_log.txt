@@ -1,0 +1,42 @@
+P1 image SHA-256: b8f57dd67474e9d3d07e94c830379befd955e6c3bcb78578908bac6b3498a4d7
+P2 image SHA-256: 9f493a350fae96ebd04a3232071daab3f0cb85beddb1989f4ea7a80f2277479c
+P2 outer FFS: size 0x18d41c, hc 0xba, end 0xaebf54
+LZMA payload: 0x18d3ec bytes; xz -dc decoded 0xa5c700 bytes OK
+AcpiPlatform PE: 0xa860 bytes, sha256 5c49fd589b83329855509009b6e937933e201e63f98846ee9884501aa667f9b5
+PE changed bytes: 28 at PE+0xae0..0xae3 and PE+0x2a38..0x2a4f
+decompressed buffer changed bytes: 28 (nested idx 54 only)
+call site P1: 0x0ae0: 3affff97 bl      #0x7c8
+call site P2: 0x0ae0: d6070094 bl      #0x2a38
+stub P1 (replaced dead bytes):
+   0x2a38: 47160058 ldr     x7, #0x2d00
+   0x2a3c: 616827b8 str     w1, [x3, x7]
+   0x2a40: 47160058 ldr     x7, #0x2d08
+   0x2a44: 626827b8 str     w2, [x3, x7]
+   0x2a48: 47160058 ldr     x7, #0x2d10
+   0x2a4c: e0130018 ldr     w0, #0x2cc8
+stub P2:
+   0x2a38: 020040b9 ldr     w2, [x0]
+   0x2a3c: c3288852 mov     w3, #0x4146
+   0x2a40: 6368aa72 movk    w3, #0x5343, lsl #16
+   0x2a44: 5f00036b cmp     w2, w3
+   0x2a48: 01ecfe54 b.ne    #0x7c8
+   0x2a4c: c0035fd6 ret     
+dead-block audit: reachable-insns=2669, branch/adr hits into 0x2a38..0x2d78=12 (all internal), DIR64 relocs=246 (none to cave)
+invariants OK: PCCT absent, file1 11 sections/IORT2/SSDT3/SSDT4, file2 unchanged, PPTT/CPPC/decoy unchanged, BL31 MPAM sites present
+Unicorn emulation (actual PE bytes, call path 0xad8..0xae4):
+  idx sig  len     byte9(pre/P1/P2)  sum8  P2 hits 0x7c8
+   0  FACS 0x0040  0xa1/0x4f/0xa1     0x52  False
+   1  FACP 0x0114  0x00/0xea/0xea     0x00  True
+   2  GTDT 0x007c  0x00/0xda/0xda     0x00  True
+   3  MCFG 0x003c  0x00/0x2a/0x2a     0x00  True
+   4  SPCR 0x0050  0x00/0x6b/0x6b     0x00  True
+   5  APIC 0x2894  0x00/0x1e/0x1e     0x00  True
+   6  DSDT 0x6d86  0x5c/0x5c/0x5c     0x00  True
+   7  IORT 0x07a8  0x53/0x53/0x53     0x00  True
+   8  IORT 0x0590  0xcb/0xcb/0xcb     0x00  True
+   9  SSDT 0x00d6  0xd4/0xd4/0xd4     0x00  True
+  10  SSDT 0x0192  0x96/0x96/0x96     0x00  True
+FACS P2 executed path: 0xad8 -> 0xadc -> 0xae0 -> 0x2a38 -> 0x2a3c -> 0x2a40 -> 0x2a44 -> 0x2a48 -> 0x2a4c
+Mnemonic trace (FACS, patched P2): 0xad8 ldr x0, [x29, #0x68] ; 0xadc mov x1, x19 ; 0xae0 bl #0x2a38 ; 0x2a38 ldr w2, [x0] ; 0x2a3c mov w3, #0x4146 ; 0x2a40 movk w3, #0x5343, lsl #16 ; 0x2a44 cmp w2, w3 ; 0x2a48 b.ne #0x7c8 ; 0x2a4c ret 
+P2 FACS final bytes 8..11: 52 a1 00 00; HardwareSignature=0x0000a152
+ALL INDEPENDENT VERIFICATION CHECKS PASSED
